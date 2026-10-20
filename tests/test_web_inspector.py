@@ -658,14 +658,21 @@ async def test_the_wait_shows_that_it_is_still_going(tmp_path):
     async with _client(create_app(tmp_path)) as client:
         css = (await client.get("/static/console.css")).text
 
+    # One drawing, included where it is needed. Six bars and six phase
+    # delays copied into a second template is how two of them end up
+    # breathing differently.
+    bars = Path("src/pypl2mp3/web/templates/_pulse.html").read_text()
+    assert bars.count("<rect") >= 4, "too few bars to read as an equaliser"
     block = Path("src/pypl2mp3/web/templates/_shazam.html").read_text()
-    assert block.count("<rect") >= 4, "too few bars to read as an equaliser"
+    assert '{% include "_pulse.html" %}' in block, (
+        "the wait for Shazam shows nothing moving"
+    )
 
-    bars = re.search(r"\n\.pulse rect \{([^}]*)\}", css).group(1)
-    assert "animation: pulse-bar" in bars, bars
+    rule = re.search(r"\n\.pulse rect \{([^}]*)\}", css).group(1)
+    assert "animation: pulse-bar" in rule, rule
     # An SVG child's transform origin is the viewport's corner otherwise,
     # so every bar would scale from the top left and the icon fly apart.
-    assert "transform-box: fill-box" in bars, bars
+    assert "transform-box: fill-box" in rule, rule
     # Out of phase, or it is one bar drawn six times.
     assert css.count(".pulse rect:nth-child(") >= 3, css.count(
         ".pulse rect:nth-child("
