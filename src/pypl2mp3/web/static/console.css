@@ -1444,7 +1444,28 @@ tbody tr.playing td.num { color: var(--accent); }
    26 apiece, and no room for a heading. The switch above names the
    panel, which is why it has none. */
 #neighbours { min-width: 0; }
-.neighbours-none { margin: 0; color: var(--text-3); font-size: var(--fs-sm); }
+/* An empty panel says why in the middle of the cell the five rows would
+   have filled, with the way out under the sentence rather than after
+   it: there is one thing to read and one thing to do, and nothing above
+   them to line up against. */
+.neighbours-none {
+  margin: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+/* While the file is decoded the panel turns over to the bars, as the
+   wait for Shazam does. Every rule hides, none reveals: the face that
+   shows is whichever one no rule took away. */
+#neighbours:not(.htmx-request) .none-waiting,
+#neighbours.htmx-request .none-says,
+#neighbours.htmx-request .analyse-one { display: none; }
 /* Five rows filling the cell, whatever the cell turns out to be: the
    fields set its height, and pinning a line-height here to match would
    be two numbers that have to agree and will not. Five tracks and not

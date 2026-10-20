@@ -39,7 +39,7 @@ from pypl2mp3.services.find_song import (
     song_key,
 )
 from pypl2mp3.services.fix_junks import apply_fix, propose_fix
-from pypl2mp3.libs.features import features_for
+from pypl2mp3.libs.features import FeatureError, features_for
 from pypl2mp3.services.import_playlist import import_playlist
 from pypl2mp3.services.junkize_songs import junkize_song
 from pypl2mp3.services import song_map
@@ -1266,6 +1266,66 @@ def create_app(repository_path: Path) -> FastAPI:
         # JSON left the browser showing raw data. Send it back to the list
         # it came from. 303 so a reload does not re-submit the form.
         return RedirectResponse(url="/?junk=1", status_code=303)
+
+    @app.post("/songs/{key}/analyse")
+    async def analyse_one_song(
+        key: str,
+        request: Request,
+        playlist: str = "",
+        q: str = "",
+        junk: int = 0,
+        artist: str = "",
+        match: float = DEFAULT_MATCH_THRESHOLD,
+        order: str = "",
+        start: str = "",
+    ):
+        """Give one song the vector the rest of the library already has.
+
+        A song dropped into a playlist by hand rather than imported has
+        none, and the panel could only say so: the one cure on offer was
+        a pass over the whole library for the sake of a single file.
+
+        The selection rides in for the same reason it does on a save —
+        what comes back is the panel, and the neighbours it may offer
+        are only the songs the listing holds.
+        """
+
+        try:
+            path = find_song_file(app.state.repository_path, key)
+        except SongNotFound:
+            raise HTTPException(status_code=404, detail="unknown song")
+
+        # Off the event loop: ffmpeg and numpy both block, and a song of
+        # ordinary length costs a second or two. There is a player to go
+        # on answering meanwhile.
+        failure = None
+        try:
+            await asyncio.to_thread(features_for, path)
+        except FeatureError as error:
+            # Said in the panel rather than returned as a 4xx: htmx does
+            # not swap a failed response, so an error status would leave
+            # the button dead and the reader with nothing at all.
+            failure = str(error)
+
+        context = {
+            "song": _summary_or_404(key),
+            "filters": _filter_query(playlist, q, junk, artist, match,
+                                     order, start),
+            **_neighbours_of(key, playlist, q, junk, match, artist,
+                             order, start),
+        }
+        if failure is not None:
+            context["analysis_error"] = failure
+
+        response = templates.TemplateResponse(
+            request, "_inspector.html", context
+        )
+        if failure is None:
+            # A vector reaches further than this panel: the song joins
+            # the map, and becomes a candidate neighbour for every other
+            # song in the selection.
+            response.headers["HX-Trigger"] = "songsChanged"
+        return response
 
     @app.get("/songs/{key}/cover")
     def song_cover(key: str) -> Response:

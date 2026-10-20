@@ -56,12 +56,42 @@
       {% endfor %}
     </ul>
   {% else %}
-    <p class="neighbours-none">
-      {% if analysed %}
-        Nothing else in this selection to compare it with.
-      {% else %}
-        This song has not been analysed yet.
+    <div class="neighbours-none">
+      {# Which face shows is decided by the request in flight, not by
+         anything this fragment carries: the button names #neighbours as
+         its indicator, so the whole panel turns over to the bars while
+         the file is decoded — the same face the wait for Shazam wears,
+         and for the same reason. The bars are at their own size here;
+         they stand in a panel rather than sharing a line. #}
+      <span class="none-waiting">{% include "_pulse.html" %}</span>
+      <span class="none-says">
+        {% if analysis_error %}
+          {# What the decoder said, not just that it failed: a missing
+             ffmpeg and a damaged file are different problems with
+             different cures, and this is the only place the reader will
+             see which one it was. #}
+          Could not analyse this song — {{ analysis_error }}
+        {% elif analysed %}
+          Nothing else in this selection to compare it with.
+        {% else %}
+          This song has not been analysed yet.
+        {% endif %}
+      </span>
+      {# The way out, under the sentence that states the problem. A song
+         added by hand carries no vector, and the only cure was a pass
+         over the whole library. Offered again after a failure: a
+         decoder you have just installed is worth a retry.
+
+         It takes the filters like the form above it, because what comes
+         back is the whole panel and its neighbours may only be songs
+         the listing holds. #}
+      {% if not analysed %}
+        <button type="button" class="analyse-one"
+                hx-post="/songs/{{ key }}/analyse{{ filters }}"
+                hx-target="#inspector"
+                hx-swap="innerHTML"
+                hx-indicator="#neighbours">Analyse it</button>
       {% endif %}
-    </p>
+    </div>
   {% endif %}
 </div>

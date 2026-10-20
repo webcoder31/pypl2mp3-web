@@ -1,13 +1,20 @@
-"""Filling the library with vectors: at import, and in bulk."""
+"""Filling the library with vectors: at import, in bulk, and one at a time."""
 
 import asyncio
+import pathlib
+import re
 import threading
 from pathlib import Path
 
 import httpx
 from mutagen.id3 import ID3, TXXX
 
-from pypl2mp3.libs.features import FEATURE_COUNT
+from pypl2mp3.libs.features import (
+    FEATURE_COUNT,
+    FeatureError,
+    store_features,
+)
+from pypl2mp3.services.find_song import song_key_in_folder
 from pypl2mp3.web.app import create_app
 
 PLAYLIST = "Owner - Alpha [PL0000000000000000000000000000001]"
@@ -219,3 +226,244 @@ def test_the_import_asks_for_a_vector_without_depending_on_one():
     block = block[:block.index("\n\n\n")]
     assert "features_for" in block, block
     assert "except Exception" in block, block
+
+
+# ----------------------------------------------------------------------
+# One song at a time. A song dropped into a playlist by hand never went
+# through an import, so it carries no vector and the panel could only
+# say so — the one cure on offer being a pass over the whole library.
+# ----------------------------------------------------------------------
+
+
+def _key(vid: str) -> str:
+    return song_key_in_folder(PLAYLIST, vid)
+
+
+async def _panel(client, vid: str, query: str = "") -> str:
+    return (await client.get(f"/fragments/inspector/{_key(vid)}{query}")).text
+
+
+async def _console(repo):
+    return httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(repo)),
+        base_url="http://test",
+    )
+
+
+async def test_analysing_one_song_gives_it_the_vector_it_lacked(
+    tmp_path, monkeypatch
+):
+    """The panel stops saying the song has none, which is the whole
+    point of the control: the sentence it sits under is the only sign
+    the reader had that anything was missing."""
+
+    from pypl2mp3.web import app as web
+
+    path = _song(tmp_path, "aaaaaaaaaaa")
+
+    # The extractor has its own tests; this one is about the route. It
+    # writes for real, so what follows travels the whole way back —
+    # file, listing, space — rather than through the double.
+    monkeypatch.setattr(
+        web, "features_for",
+        lambda song: (store_features(song, [1.0] * FEATURE_COUNT),
+                      [1.0] * FEATURE_COUNT)[1],
+    )
+
+    async with await _console(tmp_path) as client:
+        before = await _panel(client, "aaaaaaaaaaa")
+        assert "has not been analysed yet" in before
+
+        done = await client.post(f"/songs/{_key('aaaaaaaaaaa')}/analyse")
+        assert done.status_code == 200, done.text
+        assert "has not been analysed yet" not in done.text, done.text
+
+        after = await _panel(client, "aaaaaaaaaaa")
+
+    assert "has not been analysed yet" not in after, (
+        "the vector did not survive the request that wrote it"
+    )
+    assert path.read_bytes().count(b"\xff\xfb") > 0, "the audio was lost"
+
+
+async def test_the_control_is_offered_only_to_a_song_without_one(
+    tmp_path, monkeypatch
+):
+    """An action with nothing to do is not offered. A song that already
+    has a vector gets the ordinary empty-panel sentence and no button,
+    because analysing it again would decode the file for no change."""
+
+    _song(tmp_path, "aaaaaaaaaaa")
+    known = _song(tmp_path, "bbbbbbbbbbb")
+    store_features(known, [0.5] * FEATURE_COUNT)
+
+    async with await _console(tmp_path) as client:
+        without = await _panel(client, "aaaaaaaaaaa")
+        with_one = await _panel(client, "bbbbbbbbbbb")
+
+    assert "/analyse" in without, "a song with no vector is offered no cure"
+    assert "/analyse" not in with_one, (
+        "the button is offered to a song that has nothing to gain from it"
+    )
+
+
+async def test_a_refused_analysis_is_answered_in_the_panel(
+    tmp_path, monkeypatch
+):
+    """htmx does not swap a response it was given an error status for,
+    so a 4xx here would leave the button dead and the reader with
+    nothing at all. The reason is carried instead — a missing decoder
+    and a damaged file are different problems — and the button comes
+    back, because installing what was missing is worth a retry."""
+
+    from pypl2mp3.web import app as web
+
+    _song(tmp_path, "aaaaaaaaaaa")
+
+    def refuse(song):
+        raise FeatureError("ffmpeg is not installed")
+
+    monkeypatch.setattr(web, "features_for", refuse)
+
+    async with await _console(tmp_path) as client:
+        answer = await client.post(f"/songs/{_key('aaaaaaaaaaa')}/analyse")
+
+    assert answer.status_code == 200, (
+        f"htmx will not swap a {answer.status_code}, so nothing is said"
+    )
+    assert "ffmpeg is not installed" in answer.text, answer.text
+    assert "/analyse" in answer.text, "no way to try again"
+
+
+async def test_a_new_vector_tells_the_page_the_repository_changed(
+    tmp_path, monkeypatch
+):
+    """It reaches further than this panel: the song becomes a point on
+    the map and a candidate neighbour for every other song. A refusal
+    changed nothing, so it says nothing — the listing and the nav both
+    refetch on this event."""
+
+    from pypl2mp3.web import app as web
+
+    _song(tmp_path, "aaaaaaaaaaa")
+    monkeypatch.setattr(
+        web, "features_for",
+        lambda song: (store_features(song, [1.0] * FEATURE_COUNT),
+                      [1.0] * FEATURE_COUNT)[1],
+    )
+
+    async with await _console(tmp_path) as client:
+        done = await client.post(f"/songs/{_key('aaaaaaaaaaa')}/analyse")
+
+        def refuse(song):
+            raise FeatureError("decoded to nothing")
+
+        monkeypatch.setattr(web, "features_for", refuse)
+        _song(tmp_path, "bbbbbbbbbbb")
+        refused = await client.post(f"/songs/{_key('bbbbbbbbbbb')}/analyse")
+
+    assert done.headers.get("HX-Trigger") == "songsChanged", done.headers
+    assert "HX-Trigger" not in refused.headers, (
+        "a refusal makes the whole page refetch for nothing"
+    )
+
+
+async def test_the_control_carries_the_selection_it_was_opened_under(
+    tmp_path, monkeypatch
+):
+    """What comes back is the panel, and its neighbours may only be
+    songs the listing holds. Posting without the filters would answer
+    about the whole library — the same missing argument that once made
+    a saved song report itself as unanalysed."""
+
+    _song(tmp_path, "aaaaaaaaaaa")
+
+    async with await _console(tmp_path) as client:
+        panel = await _panel(
+            client, "aaaaaaaaaaa",
+            "?playlist=PL0000000000000000000000000000001",
+        )
+
+    posted = re.search(r'hx-post="([^"]*?/analyse[^"]*)"', panel)
+    assert posted, panel
+    assert "playlist=" in posted.group(1), (
+        f"the cure answers about a different selection: {posted.group(1)}"
+    )
+
+
+async def test_the_wait_for_a_vector_takes_over_the_panel(tmp_path):
+    """A second and a half is long enough to wonder whether the click
+    landed. The panel turns over to the bars while the file is decoded,
+    the way the wait for Shazam does — the indicator named is the panel
+    and not the button, which is what lets the whole face change.
+    """
+
+    _song(tmp_path, "aaaaaaaaaaa")
+
+    async with await _console(tmp_path) as client:
+        panel = await _panel(client, "aaaaaaaaaaa")
+        css = (await client.get("/static/console.css")).text
+
+    empty = panel[panel.index('class="neighbours-none"'):]
+    empty = empty[:empty.index("</div>")]
+    assert 'class="pulse"' in empty, (
+        f"nothing moves while the song is decoded: {empty}"
+    )
+    assert 'hx-indicator="#neighbours"' in empty, (
+        "the button marks itself, so only the button could change"
+    )
+
+    # Every rule hides and none reveals: writing a default as hidden and
+    # revealing it under a class puts two rules in competition, and the
+    # day a third covers both they win together.
+    swap = re.search(
+        r"#neighbours:not\(\.htmx-request\) \.none-waiting,\n"
+        r"#neighbours\.htmx-request \.none-says,\n"
+        r"#neighbours\.htmx-request \.analyse-one \{([^}]*)\}",
+        css,
+    )
+    assert swap and "display: none" in swap.group(1), css
+
+
+async def test_an_empty_panel_says_why_in_the_middle_of_it(tmp_path):
+    """One thing to read and one thing to do, with nothing above them to
+    line up against — so they sit in the middle of the cell the five
+    rows would have filled, the way out under the sentence rather than
+    trailing after it."""
+
+    _song(tmp_path, "aaaaaaaaaaa")
+
+    async with await _console(tmp_path) as client:
+        panel = await _panel(client, "aaaaaaaaaaa")
+        css = (await client.get("/static/console.css")).text
+
+    block = re.search(r"\n\.neighbours-none \{([^}]*)\}", css)
+    assert block, css
+    rules = block.group(1)
+    for declaration in ("flex-direction: column", "align-items: center",
+                        "justify-content: center", "height: 100%"):
+        assert declaration in rules, f"{declaration} missing from {rules}"
+
+    # The sentence first, the button under it: a column puts them in
+    # source order, so the order in the markup is the order on screen.
+    empty = panel[panel.index('class="neighbours-none"'):]
+    assert empty.index("none-says") < empty.index("analyse-one"), (
+        "the way out is offered before the problem is stated"
+    )
+
+
+def test_one_drawing_serves_everything_that_waits_on_audio():
+    """Six bars and six phase delays copied into a second template is
+    how two of them end up breathing differently."""
+
+    here = pathlib.Path("src/pypl2mp3/web/templates")
+    assert (here / "_pulse.html").read_text().count("<rect") >= 4
+
+    for caller in ("_shazam.html", "_neighbours.html"):
+        source = (here / caller).read_text()
+        assert '{% include "_pulse.html" %}' in source, (
+            f"{caller} draws its own, or shows nothing moving"
+        )
+        assert "<rect" not in source, (
+            f"{caller} still carries a copy of the bars"
+        )
