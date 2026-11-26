@@ -1,6 +1,10 @@
 version = 1
 revision = 3
 requires-python = "==3.13.*"
+resolution-markers = [
+    "platform_release < '22' and sys_platform == 'darwin'",
+    "platform_release >= '22' or sys_platform != 'darwin'",
+]
 
 [[package]]
 name = "aiofiles"
@@ -442,8 +446,24 @@ wheels = [
 
 [[package]]
 name = "nodejs-wheel-binaries"
+version = "22.20.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "platform_release < '22' and sys_platform == 'darwin'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0f/54/02f58c8119e2f1984e2572cc77a7b469dbaf4f8d171ad376e305749ef48e/nodejs_wheel_binaries-22.20.0.tar.gz", hash = "sha256:a62d47c9fd9c32191dff65bbe60261504f26992a0a19fe8b4d523256a84bd351", size = 8058, upload-time = "2025-09-26T09:48:00.906Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/24/6d/333e5458422f12318e3c3e6e7f194353aa68b0d633217c7e89833427ca01/nodejs_wheel_binaries-22.20.0-py2.py3-none-macosx_11_0_arm64.whl", hash = "sha256:455add5ac4f01c9c830ab6771dbfad0fdf373f9b040d3aabe8cca9b6c56654fb", size = 53246314, upload-time = "2025-09-26T09:47:32.536Z" },
+    { url = "https://files.pythonhosted.org/packages/56/30/dcd6879d286a35b3c4c8f9e5e0e1bcf4f9e25fe35310fc77ecf97f915a23/nodejs_wheel_binaries-22.20.0-py2.py3-none-macosx_11_0_x86_64.whl", hash = "sha256:5d8c12f97eea7028b34a84446eb5ca81829d0c428dfb4e647e09ac617f4e21fa", size = 53644391, upload-time = "2025-09-26T09:47:36.093Z" },
+]
+
+[[package]]
+name = "nodejs-wheel-binaries"
 version = "24.16.0"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "platform_release >= '22' or sys_platform != 'darwin'",
+]
 sdist = { url = "https://files.pythonhosted.org/packages/a3/22/2a5beb4e21417c73233d9f65cf6f3e96e891b80d2f550a8f630ebc6b88c6/nodejs_wheel_binaries-24.16.0.tar.gz", hash = "sha256:c973cb69dc5fd16e6f6dc6e579e2c3d5534e2a1f57619dddf5ba070efa7dde37", size = 8056, upload-time = "2026-05-30T16:52:09.807Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/83/d1/68b43b53cd0fa83ae6fd406705023ca988d9e0ca41c724d82e66fbeb2ef6/nodejs_wheel_binaries-24.16.0-py2.py3-none-macosx_13_0_arm64.whl", hash = "sha256:d9f8f677dcf30e37ac244f07869726abe043f01eb0f45722b1df31cc2af7093c", size = 55666374, upload-time = "2026-05-30T16:51:39.588Z" },
@@ -638,7 +658,7 @@ requires-dist = [
     { name = "pygame", specifier = ">=2.6.0,<3" },
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "python-slugify", specifier = ">=8.0.4,<9" },
-    { name = "pytubefix", specifier = ">=10.11.0,<11" },
+    { name = "pytubefix", specifier = ">=11.2.2,<12" },
     { name = "rich-argparse", specifier = ">=1.6.0,<2" },
     { name = "shazamio", specifier = ">=0.4.0,<0.5" },
     { name = "sshkeyboard", specifier = ">=2.3.1,<3" },
@@ -703,15 +723,16 @@ wheels = [
 
 [[package]]
 name = "pytubefix"
-version = "10.11.0"
+version = "11.2.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
-    { name = "nodejs-wheel-binaries" },
+    { name = "nodejs-wheel-binaries", version = "22.20.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_release < '22' and sys_platform == 'darwin'" },
+    { name = "nodejs-wheel-binaries", version = "24.16.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_release >= '22' or sys_platform != 'darwin'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/33/12/7c8bcedf3cb60a310420c8eabfbdeec81ba7fa4c11fa71e9c5a330539732/pytubefix-10.11.0.tar.gz", hash = "sha256:7fdba0a641aaf72b33df4983ddf26f5798f7e81e5fa72ae00d39bce99c821a99", size = 1523498, upload-time = "2026-07-29T02:11:40.86Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/81/66/21de605456a7b4a622f0342df7490485a520d36fc3575fc5e3e88a45016b/pytubefix-11.2.2.tar.gz", hash = "sha256:e47cde50ec339136f8e1dc8c2f5f7beaed781c322f94e1d2ab573f7a07c5a743", size = 1586800, upload-time = "2026-11-22T15:52:30.704Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/c6/b202c03110cf35b129483042692a7471da435d14d9d2b508963afaad9f90/pytubefix-10.11.0-py3-none-any.whl", hash = "sha256:d1b0a01f38853e9cdf3e047c91e82d022c9054650340e19f65fe4cb4af65d7f1", size = 1531538, upload-time = "2026-07-29T02:11:37.43Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/1c/1fec8852c1b3ea21953f5df4e8368e8241300bb11881320c56a27573cdaa/pytubefix-11.2.2-py3-none-any.whl", hash = "sha256:3cb611bf063fdfe547702e291494d21f167060214ff80b68de990146f09b33fc", size = 1595548, upload-time = "2026-11-22T15:52:28.456Z" },
 ]
 
 [[package]]
