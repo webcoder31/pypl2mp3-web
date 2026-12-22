@@ -682,7 +682,7 @@ async def test_the_address_remembers_what_is_playing(tmp_path):
         script = (await client.get("/static/console.js")).text
         page = (await client.get("/?playing=whatever")).text
 
-    moving = script[script.index("function play(i) {"):]
+    moving = script[script.index("function play(i, asked) {"):]
     moving = moving[: moving.index("\n  }")]
     assert 'getElementById("playing-field")' in moving, moving
     assert "writeAddress();" in moving, (

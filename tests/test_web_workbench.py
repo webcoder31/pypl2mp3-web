@@ -278,7 +278,7 @@ async def test_stepping_on_cancels_the_card_it_leaves(tmp_path):
     async with _client(create_app(tmp_path)) as client:
         script = (await client.get("/static/console.js")).text
 
-    body = re.search(r"function play\(i\) \{(.*?)\n  \}", script, re.S)
+    body = re.search(r"function play\(i, asked\) \{(.*?)\n  \}", script, re.S)
     assert body, "play() moved"
     assert "const leaving" in body.group(1), (
         "play() cannot say which card it is leaving"
@@ -345,7 +345,7 @@ async def test_the_panel_wanted_counts_as_much_as_the_song(tmp_path):
     async with _client(create_app(tmp_path)) as client:
         script = (await client.get("/static/console.js")).text
 
-    body = script[script.index("function inspect(key)"):]
+    body = script[script.index("function inspect(key, asked)"):]
     body = body[: body.index("\n  }")]
 
     assert "showing === wanted" in body, (

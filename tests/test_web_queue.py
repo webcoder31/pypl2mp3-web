@@ -368,7 +368,7 @@ def test_a_new_selection_forgets_what_was_lined_up():
     so this is the one thing the harness cannot answer for."""
 
     body = re.search(
-        r"\n  function setQueue\(entries, startAt\) \{(.*?)\n  \}",
+        r"\n  function setQueue\(entries, startAt, asked\) \{(.*?)\n  \}",
         SCRIPT.read_text(), re.S,
     )
 
@@ -1070,7 +1070,7 @@ def test_choosing_an_order_starts_it_from_the_top():
     # stale one would replan a walk over songs no longer there.
     before = handler.group(1)[:handler.group(1).index("if (!orderAsked)")]
     assert "readRadioMap()" in before, before
-    assert re.search(r"setQueue\(entries, 0\)", handler.group(1)), handler.group(1)
+    assert re.search(r"setQueue\(entries, 0, true\)", handler.group(1)), handler.group(1)
 
     # And at the swap: this reads the order the rows arrived in, and the
     # repaint between the swap and the settle lays them out in the order

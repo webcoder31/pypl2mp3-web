@@ -285,7 +285,7 @@ async def test_the_script_guards_unsaved_edits_before_following_the_player(
         script = (await client.get("/static/console.js")).text
 
     assert "/fragments/inspector/" in script, "the panel never follows"
-    guard = script[script.index("function inspect(key)"):]
+    guard = script[script.index("function inspect(key, asked)"):]
     guard = guard[: guard.index("\n  }")]
     assert "if (dirty)" in guard, "no guard on unsaved edits"
     assert "return" in guard, guard[:200]
@@ -298,6 +298,54 @@ async def test_the_script_guards_unsaved_edits_before_following_the_player(
     )
     assert 'event.target.closest("#inspector")' in script, (
         "nothing marks the panel dirty when you type in it"
+    )
+
+
+async def test_a_song_asked_for_again_is_asked_of_the_server_again(tmp_path):
+    """The panel is a reading of a file, and the file changes under it.
+
+    An import writes the vector of the song it has just fetched; the CLI
+    works on the same folder. The shortcut compared the song on screen
+    with the song wanted and loaded nothing when they matched, so a
+    reader looking at a panel that had gone out of date had no way to
+    say so — the row answered the click by doing nothing at all, and
+    neither did any other control on the page.
+
+    A wiring check, like the guard above it: whether the request goes
+    out needs a browser engine. What this catches is the shortcut
+    growing back over every caller.
+    """
+
+    async with _client(create_app(tmp_path)) as client:
+        script = (await client.get("/static/console.js")).text
+
+    guard = script[script.index("function inspect(key, asked)"):]
+    guard = guard[: guard.index("\n  }")]
+    assert "!asked" in guard, (
+        "the panel refuses to reload a song it is already showing, "
+        "whoever asks"
+    )
+
+    # Down the two functions between a click and the panel, or the flag
+    # is read in a scope nothing ever sets.
+    assert "inspect(queue[index].key, asked)" in script, (
+        "play() follows the song without saying whether it was asked for"
+    )
+    assert "play(startAt > 0 ? startAt : 0, asked)" in script, (
+        "setQueue() starts a song without saying whether it was asked for"
+    )
+
+    # And the two clicks that name a song already on screen.
+    assert "inspect(imported.dataset.songKey, true)" in script, (
+        "clicking an imported row cannot refresh the panel it opens"
+    )
+
+    listing = script[
+        script.index('closest("#list tr[data-song-id]")'):
+    ]
+    listing = " ".join(listing[: listing.index("\n    }")].split())
+    assert "}), true )" in listing, (
+        "clicking the row of the song on show cannot refresh its panel"
     )
 
 

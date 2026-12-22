@@ -578,7 +578,11 @@
     if (box) crossfadeCover(box);
   });
 
-  function inspect(key) {
+  // `asked` is a person naming this song — clicking its row, pressing
+  // Play on it — as against the player arriving on it by itself. The
+  // same distinction move() draws, for the same reason: one of the two
+  // is an instruction and the other is drift.
+  function inspect(key, asked) {
     // Held back by an edit nobody has saved. The panel deliberately
     // stops following the player here — but it used to do it in
     // silence, so the panel simply looked stuck on the wrong song.
@@ -597,7 +601,17 @@
       ? "workbench"
       : "inspector";
     const wanted = inWorkbench() ? "workbench" : "inspector";
-    if (shown && shown.dataset.songKey === key && showing === wanted) return;
+
+    // Only while the player is drifting, though. The panel is a reading
+    // of a file, and the file changes under it: an import writes the
+    // vector of the song it just fetched, and the CLI works on the same
+    // folder. Asked for again, the song is asked of the server again —
+    // otherwise clicking the row of a song already on screen is a click
+    // that cannot answer, and nothing else on the page can either.
+    if (!asked
+        && shown && shown.dataset.songKey === key && showing === wanted) {
+      return;
+    }
 
     // Through the filter form, because the panel now carries this
     // song's neighbours and those may only offer what the listing
@@ -624,7 +638,7 @@
     window.history.replaceState(null, "", query ? "/?" + query : "/");
   }
 
-  function play(i) {
+  function play(i, asked) {
     if (!queue.length) return;
 
     const leaving = queue[index] ? queue[index].key : null;
@@ -658,7 +672,7 @@
     paint();
 
     // The song being judged is the song being heard: one cursor, not two.
-    inspect(queue[index].key);
+    inspect(queue[index].key, asked);
     markInspectorCursor();
     prefetch();
 
@@ -687,7 +701,7 @@
     // Stepping sets the direction, so the preview and what a finishing
     // track does next agree with each other.
     direction = step < 0 ? -1 : 1;
-    play(index + step);
+    play(index + step, asked);
   }
 
   // Setting the queue: the visible listing becomes what plays, which is
@@ -1046,7 +1060,7 @@
   }
 
 
-  function setQueue(entries, startAt) {
+  function setQueue(entries, startAt, asked) {
     queue = entries;
     // A new selection is a new intent; whatever was lined up in the old
     // one is not in this queue at all.
@@ -1057,7 +1071,7 @@
     direction = 1;
     // A findIndex that missed returns -1, which play() would wrap round
     // to the last track. Start at the top instead.
-    play(startAt > 0 ? startAt : 0);
+    play(startAt > 0 ? startAt : 0, asked);
   }
 
   function leaveWorkbench() {
@@ -1106,7 +1120,7 @@
       const entries = queueFromRows();
       setQueue(entries, entries.findIndex(function (entry) {
         return entry.key === key;
-      }), false);
+      }), true);
       return;
     }
 
@@ -1356,7 +1370,7 @@
       // the rows to put in one are already here.
       const entries = queueFromRows();
 
-      if (entries.length) setQueue(shuffled(entries), 0);
+      if (entries.length) setQueue(shuffled(entries), 0, true);
       return;
     }
 
@@ -1629,7 +1643,7 @@
     orderAsked = false;
 
     const entries = queueFromRows();
-    if (entries.length) setQueue(entries, 0);
+    if (entries.length) setQueue(entries, 0, true);
   });
 
   restartBoards();
@@ -2196,7 +2210,7 @@
       if (!entries.length) return;
 
       document.body.classList.add("workbench-mode");
-      setQueue(entries, 0);
+      setQueue(entries, 0, true);
       return;
     }
 
@@ -2213,7 +2227,7 @@
       else if (action === "toggle") {
         if (!queue.length) {
           const entries = queueFromRows();
-          if (entries.length) setQueue(entries, 0);
+          if (entries.length) setQueue(entries, 0, true);
         } else if (audio.paused) {
           audio.play();
         } else {
@@ -2251,7 +2265,7 @@
       if (at >= 0) {
         // In the listing: select it there, exactly as clicking its row
         // would, so the queue and what you can see stay the same thing.
-        setQueue(entries, at);
+        setQueue(entries, at, true);
       } else {
         // Filtered out of the listing, or imported into a view that does
         // not show it. Play it on its own rather than refuse: you asked
@@ -2267,7 +2281,8 @@
             duration: "",
             junk: false,
           }],
-          0
+          0,
+          true
         );
       }
       return;
@@ -2283,7 +2298,7 @@
       // from either of them, so switching would take you away from the
       // list you are reading to show you something you could already
       // see — and lose your place in a run of thirty rows.
-      inspect(imported.dataset.songKey);
+      inspect(imported.dataset.songKey, true);
       return;
     }
 
@@ -2320,7 +2335,8 @@
         entries,
         entries.findIndex(function (entry) {
           return entry.key === row.dataset.songKey;
-        })
+        }),
+        true
       );
     }
   });
