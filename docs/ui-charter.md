@@ -20,6 +20,13 @@ c'est une décision, pas un dépassement local.
 **Type — six pas.** `--fs-xs` 0.6875 · `--fs-sm` 0.75 · `--fs-md` 0.8125
 · `--fs-base` 0.875 · `--fs-lg` 1.0625 · `--fs-xl` 1.375 rem.
 
+Et une valeur qui n'en est pas un septième pas : `--font-mono-shrink`
+0.92. Une fonte à chasse fixe paraît plus grosse qu'une proportionnelle
+à taille égale, donc un texte en mono qui est secondaire à ce qui le
+porte passe un cran dessous, par `calc(1em * var(--font-mono-shrink))`.
+C'est une relation à son contexte et non une taille, et c'est pour ça
+que l'échelle, faite de pas absolus, ne peut pas la contenir.
+
 **Espacement — cinq pas.** `--space-1` 0.25 · `--space-2` 0.5 ·
 `--space-3` 0.75 · `--space-4` 1 · `--space-5` 1.5 rem.
 

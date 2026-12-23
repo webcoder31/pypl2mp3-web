@@ -34,6 +34,13 @@
 
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Not a seventh step of the scale, a correction to the face above.
+     A monospace at the same size reads larger than the sans beside
+     it, so mono text that is secondary to whatever carries it takes
+     one notch under that — a relation to its context rather than a
+     size, which is why the scale cannot hold it and why it is named
+     here instead of being guessed again at each use. */
+  --font-mono-shrink: 0.92;
 
   /* Surfaces differ by lightness, not by having a border drawn round
      them, and both carry a trace of the accent's hue: a truly neutral
@@ -1126,7 +1133,8 @@ tbody tr.playing { border-left-color: var(--accent);
 tbody tr.playing .row-title { font-weight: 700; color: var(--accent); }
 tbody tr.playing td.num { color: var(--accent); }
 
-.id { font-family: var(--font-mono); font-size: 0.92em; }
+.id { font-family: var(--font-mono);
+      font-size: calc(1em * var(--font-mono-shrink)); }
 .junk { color: var(--junk); }
 .cover { max-width: 100%; border-radius: 2px; display: block; }
 
@@ -2219,7 +2227,7 @@ body.workbench-mode #workbench-keys {
                        gap: 0.4rem; }
 #workbench-keys kbd {
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   line-height: 1;
   padding: 0.3em 0.45em;
   min-width: 1.5em;
