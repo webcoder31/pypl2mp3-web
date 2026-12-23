@@ -16,6 +16,7 @@ from pypl2mp3.libs.repository import get_repository_playlist
 from pypl2mp3.libs.utils import get_song_id_from_filename, get_song_id_from_url
 from pypl2mp3.ports.progress import ProgressPort
 from pypl2mp3.services.playlist_order import write_order
+from pypl2mp3.services._youtube_refusals import is_bot_detection
 
 STAGE = "check_new_songs"
 
@@ -28,6 +29,13 @@ class NewSongsReport:
     total_remote: int
     already_local: int
     missing: list[str]
+    # Of the missing songs the caller asked to have named, how
+    # many came back without one, and how many of those were
+    # YouTube declining rather than the video being off limits.
+    # Zero when no names were asked for: nothing was attempted,
+    # so nothing failed.
+    unnamed: int = 0
+    refused: int = 0
 
 
 def check_new_songs(
@@ -89,12 +97,21 @@ def check_new_songs(
     if playlist_folder.is_dir():
         write_order(playlist_folder, selected.id, remote_ids)
 
+    unnamed = 0
+    refused = 0
+
     if with_labels:
         for done, song_id in enumerate(missing, 1):
+            name, error = _name_of(song_id)
+            if error is not None:
+                unnamed += 1
+                if is_bot_detection(error):
+                    refused += 1
+
             # Announced one at a time rather than in a batch at the end:
             # each name is a network round trip, and a panel that fills
             # in as they arrive beats one that shows nothing for a minute.
-            progress.item_listed(song_id, _name_of(song_id))
+            progress.item_listed(song_id, name)
             progress.stage_progress(STAGE, done * 100.0 / len(missing))
 
     progress.stage_progress(STAGE, 100.0)
@@ -105,11 +122,13 @@ def check_new_songs(
         total_remote=len(remote_ids),
         already_local=len(remote_ids) - len(missing),
         missing=missing,
+        unnamed=unnamed,
+        refused=refused,
     )
 
 
-def _name_of(youtube_id: str) -> str:
-    """A video's "author - title", or "" if YouTube will not say.
+def _name_of(youtube_id: str) -> tuple[str, BaseException | None]:
+    """A video's "author - title", and what stopped it if nothing came.
 
     Empty rather than the id: the caller shows the id anyway, and a name
     that is secretly an id reads as a song called "dQw4w9WgXcQ" rather
@@ -120,11 +139,16 @@ def _name_of(youtube_id: str) -> str:
     refusal as fatal would make the panel unusable on exactly the
     playlists that need it most. What is missing is the name; the song
     can still be imported.
+
+    The refusal comes back beside the empty name, though. One video
+    nobody titled and a playlist YouTube declined to describe at all
+    read the same on the page — a column of "unnamed" — and they are
+    not the same thing to do something about.
     """
 
     try:
         video = YouTube(f"https://youtube.com/watch?v={youtube_id}")
 
-        return f"{video.author} - {video.title}"
-    except Exception:
-        return ""
+        return f"{video.author} - {video.title}", None
+    except Exception as error:
+        return "", error

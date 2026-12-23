@@ -294,6 +294,8 @@ def create_app(repository_path: Path) -> FastAPI:
                 "total_remote": report.total_remote,
                 "already_local": report.already_local,
                 "missing": report.missing,
+                "unnamed": report.unnamed,
+                "refused": report.refused,
             }
 
         # A new look means a new list; whatever was ticked for the last
@@ -752,6 +754,18 @@ def create_app(repository_path: Path) -> FastAPI:
         )
         states = [item.get("state") for item in items]
 
+        # A row with no name shows "unnamed", and a whole column of
+        # them reads as a playlist of untitled videos. Usually it is
+        # YouTube declining to describe any of them, which is a fact
+        # about this moment rather than about the songs, and the pane
+        # has to be able to say which of the two it is.
+        found = checking.result if checking is not None else None
+        found = found if isinstance(found, dict) else {}
+        unnamed = found.get("unnamed", 0)
+        names_missing = bool(
+            unnamed and unnamed == len(found.get("missing", []))
+        )
+
         # A row that finished is a file now, and clicking it opens that
         # file rather than whichever copy of the video the repository
         # lists first. Only the finished ones: nothing has reached the
@@ -774,6 +788,13 @@ def create_app(repository_path: Path) -> FastAPI:
                 if phase == "idle" else []
             ),
             "items": items,
+            "names_missing": names_missing,
+            # Every one of them refused, rather than a mix with a
+            # video or two that is merely private: only then is the
+            # client itself the thing to go and look at.
+            "names_refused": (
+                names_missing and found.get("refused", 0) == unnamed
+            ),
             "done_count": states.count("done"),
             "failed_count": states.count("failed"),
             # Empty for the first second, so a fast check never flashes

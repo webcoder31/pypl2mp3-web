@@ -818,11 +818,16 @@ body[data-tab="map"] #list { display: none; }
    the same pane, jumping when it changed what it was showing. */
 #imports-body { padding: calc(var(--space-4) + var(--space-3)) 0
                          var(--space-4); }
-.imports-empty, .imports-head, .imports-actions {
+.imports-empty, .imports-head, .imports-actions, .imports-note {
   padding-left: var(--block-pad-x);
   padding-right: var(--block-pad-x);
 }
 .imports-empty { color: var(--text-3); }
+
+/* Not an error: the list is right and the import will run from
+   it. The tone the pane already gives to something worth a look,
+   the same one the junk counts above it carry. */
+.imports-note { color: var(--junk); }
 
 /* The inventory the pane shows at rest. Laid out like the listing below
    it — the same row rhythm, the same right-aligned numbers — because it

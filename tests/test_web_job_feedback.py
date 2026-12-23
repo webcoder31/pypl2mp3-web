@@ -239,3 +239,89 @@ async def test_a_second_click_says_so_instead_of_looking_inert(
         # still inside the check.
         holding.set()
         await finished(app, f"check:{PLAYLIST_ID}")
+
+
+class _NamedVideo:
+    def __init__(self, url, *args, **kwargs):
+        self.author = "ARTIST"
+        self.title = "Title"
+
+
+class VideoPrivate(Exception):
+    """Named for what pytubefix raises: the classifier reads the name."""
+
+
+async def _pane_after_a_check(tmp_path, monkeypatch, youtube):
+    """Run one check to the end and hand back the pane it leaves."""
+
+    monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
+    monkeypatch.setattr(mod, "YouTube", youtube)
+    _make_local(tmp_path, [])
+    app = create_app(tmp_path)
+
+    async with _client(app) as client:
+        await client.post(f"/playlists/{PLAYLIST_ID}/check", headers=HX)
+        await finished(app, f"check:{PLAYLIST_ID}")
+
+        return (
+            await client.get(
+                f"/fragments/imports?playlist={PLAYLIST_ID}", headers=HX
+            )
+        ).text
+
+
+async def test_the_pane_says_so_when_youtube_named_nothing(
+    tmp_path, monkeypatch
+):
+    """A column of "unnamed" is also what a playlist of untitled videos
+    looks like, and the reader cannot tell the two apart from the rows.
+
+    Only one of them is worth doing something about, and what to do is
+    not guessable from the panel either — hence the name of the library
+    in the sentence.
+    """
+
+    def refuse(url, *args, **kwargs):
+        # A refusal as it arrives on this path: no videoDetails block in
+        # the answer, and reading `author` lets the KeyError out raw.
+        raise KeyError("videoDetails")
+
+    pane = await _pane_after_a_check(tmp_path, monkeypatch, refuse)
+
+    assert "YouTube named none of these songs" in pane, pane[:400]
+    assert "pytubefix" in pane, (
+        "the pane says nothing can be named and not what to do about it"
+    )
+    assert "the import works from those" in pane, (
+        "a reader told the names failed will not know the import is fine"
+    )
+
+
+async def test_a_playlist_of_untitled_videos_blames_no_library(
+    tmp_path, monkeypatch
+):
+    """The names are missing either way. Sending the reader off to
+    update something would be sending them after the wrong thing."""
+
+    def unavailable(url, *args, **kwargs):
+        raise VideoPrivate("this video is private")
+
+    pane = await _pane_after_a_check(tmp_path, monkeypatch, unavailable)
+
+    assert "YouTube named none of these songs" in pane, pane[:400]
+    assert "pytubefix" not in pane, (
+        "a private video is not a client that has fallen behind"
+    )
+
+
+async def test_the_pane_keeps_quiet_when_the_names_arrive(
+    tmp_path, monkeypatch
+):
+    """The note is for a failure, and most checks are not one."""
+
+    pane = await _pane_after_a_check(tmp_path, monkeypatch, _NamedVideo)
+
+    assert "YouTube named none" not in pane, pane[:400]
+    assert "ARTIST - Title" in pane, (
+        "the names arrived, so the rows must be showing them"
+    )

@@ -344,3 +344,83 @@ def test_naming_reports_how_far_along_it_is(tmp_path, monkeypatch):
         f"only {percents} reported, so the wait is a blank screen"
     )
     assert percents == sorted(percents), percents
+
+
+class VideoPrivate(Exception):
+    """Named for what pytubefix raises: the classifier reads the name.
+
+    One of the dozen the library has for a video that is simply not
+    available — nothing to do with the client doing the asking.
+    """
+
+
+def test_a_refusal_is_counted_apart_from_a_video_nobody_titled(
+    tmp_path, monkeypatch
+):
+    """Both end as an empty name, and only one is worth acting on.
+
+    YouTube turning down every request is a client that has fallen
+    behind; a private video is a property of the video. The panel can
+    only tell the reader which if the report counts them apart.
+    """
+
+    monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
+
+    def refuse(url, *args, **kwargs):
+        # A refusal as it actually arrives here: YouTube answers without
+        # a videoDetails block, and reading `author` lets the KeyError
+        # out raw rather than as BotDetection.
+        raise KeyError("videoDetails")
+
+    monkeypatch.setattr(mod, "YouTube", refuse)
+    _make_local(tmp_path, [])
+
+    report = check_new_songs(
+        tmp_path, PLAYLIST_ID, FakeProgress(), with_labels=True
+    )
+
+    assert report.unnamed == len(REMOTE_IDS), report
+    assert report.refused == len(REMOTE_IDS), (
+        "a refusal read through `author` must still count as one — that "
+        "is the only shape it takes on this path"
+    )
+
+
+def test_a_video_that_is_off_limits_is_not_the_client_s_fault(
+    tmp_path, monkeypatch
+):
+    """Counted as unnamed, never as refused: telling the reader to go
+    and update a library would send them after the wrong thing."""
+
+    monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
+
+    def unavailable(url, *args, **kwargs):
+        raise VideoPrivate("this video is private")
+
+    monkeypatch.setattr(mod, "YouTube", unavailable)
+    _make_local(tmp_path, [])
+
+    report = check_new_songs(
+        tmp_path, PLAYLIST_ID, FakeProgress(), with_labels=True
+    )
+
+    assert report.unnamed == len(REMOTE_IDS), report
+    assert report.refused == 0, report
+
+
+def test_names_that_arrive_leave_nothing_to_report(tmp_path, monkeypatch):
+    """The counts are what the panel reads to decide whether to say
+    anything at all, so a working check must leave them at zero."""
+
+    monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
+    monkeypatch.setattr(mod, "YouTube", _NamedVideo)
+    _make_local(tmp_path, [])
+
+    named = check_new_songs(
+        tmp_path, PLAYLIST_ID, FakeProgress(), with_labels=True
+    )
+    assert (named.unnamed, named.refused) == (0, 0), named
+
+    # And a check that never asked for a name has not failed to get one.
+    counted = check_new_songs(tmp_path, PLAYLIST_ID, FakeProgress())
+    assert (counted.unnamed, counted.refused) == (0, 0), counted

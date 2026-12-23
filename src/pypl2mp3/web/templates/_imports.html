@@ -114,6 +114,24 @@
       {% endif %}
     </header>
 
+    {# A column of "unnamed" is what a playlist of untitled videos looks
+       like, and also what YouTube refusing to describe anything looks
+       like. The second is worth acting on and the first is not, so the
+       pane says which one this is rather than leaving the reader to
+       guess from the rows. #}
+    {% if names_missing %}
+      <p class="imports-note">
+        YouTube named none of these songs.
+        {%- if names_refused %}
+          It turned every request down, the way it does to a client it
+          takes for a bot — updating the YouTube library this runs on
+          (pytubefix) is usually what settles that.
+        {%- endif %}
+        The ids are right and the import works from those; it is the
+        names that are missing.
+      </p>
+    {% endif %}
+
     {% if phase == "choosing" and not items %}
       <p class="imports-empty">Up to date — nothing to import.</p>
 
