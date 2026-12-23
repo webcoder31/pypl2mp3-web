@@ -208,6 +208,7 @@ async def test_a_second_check_on_the_same_playlist_is_refused(
     """Two checks on one playlist would duplicate the network work."""
 
     import asyncio
+    import threading
 
     import httpx
 
@@ -215,32 +216,45 @@ async def test_a_second_check_on_the_same_playlist_is_refused(
 
     # A playlist that never finishes, so the first job is still running when
     # the second request arrives. Without this the race is unwinnable.
+    #
+    # Held open rather than asleep for a fixed time. The check runs in
+    # asyncio.to_thread, and cancelling reaches the task, never the
+    # thread it is waiting on — so a sleep outlived the test, woke
+    # inside a later one and took the whole run down with it.
+    holding = threading.Event()
+
     class _SlowPlaylist(_FakePlaylist):
         def __init__(self, url, *args, **kwargs):
             super().__init__(url, *args, **kwargs)
-            import time
-
-            time.sleep(2)
+            holding.wait(10)
 
     monkeypatch.setattr(mod, "Playlist", _SlowPlaylist)
     _make_local(tmp_path, [])
     app = create_app(tmp_path)
 
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(
-        transport=transport, base_url="http://test"
-    ) as client:
-        assert (
-            await client.post(f"/playlists/{PLAYLIST_ID}/check")
-        ).status_code == 200
+    try:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
+            assert (
+                await client.post(f"/playlists/{PLAYLIST_ID}/check")
+            ).status_code == 200
 
-        # Let the job reach RUNNING before asking again.
-        await asyncio.sleep(0.1)
+            # Let the job reach RUNNING before asking again.
+            await asyncio.sleep(0.1)
 
-        second = await client.post(f"/playlists/{PLAYLIST_ID}/check")
-        assert second.status_code == 409
-
-        app.state.jobs.cancel(f"check:{PLAYLIST_ID}")
+            second = await client.post(f"/playlists/{PLAYLIST_ID}/check")
+            assert second.status_code == 409
+    finally:
+        # Let the run finish instead of cancelling it. The thread is
+        # what has to be released, and only the event it is waiting on
+        # can do that; the task would be collected with the thread
+        # still inside the check.
+        holding.set()
+        job = app.state.jobs.get(f"check:{PLAYLIST_ID}")
+        if job is not None and job.task is not None:
+            await job.task
 
 
 class _NamedVideo:

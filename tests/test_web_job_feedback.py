@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import threading
 
 import httpx
 import pytest
@@ -181,39 +182,51 @@ async def test_a_second_click_says_so_instead_of_looking_inert(
 ):
     """HTMX does not swap on a 4xx, so a bare 409 would show nothing."""
 
+    # Held open rather than asleep for a fixed time. The check runs in
+    # asyncio.to_thread, and cancelling reaches the task, never the
+    # thread it is waiting on — so a sleep outlived the test, woke
+    # inside a later one and took the whole run down with it.
+    holding = threading.Event()
+
     class _Slow(_FakePlaylist):
         def __init__(self, url, *args, **kwargs):
-            import time
-
-            time.sleep(2)
+            holding.wait(10)
             super().__init__(url, *args, **kwargs)
 
     monkeypatch.setattr(mod, "Playlist", _Slow)
     _make_local(tmp_path, [])
     app = create_app(tmp_path)
 
-    async with _client(app) as client:
-        await client.post(f"/playlists/{PLAYLIST_ID}/check", headers=HX)
-        await asyncio.sleep(0.1)
-        second = await client.post(
-            f"/playlists/{PLAYLIST_ID}/check", headers=HX
-        )
+    try:
+        async with _client(app) as client:
+            await client.post(f"/playlists/{PLAYLIST_ID}/check", headers=HX)
+            await asyncio.sleep(0.1)
+            second = await client.post(
+                f"/playlists/{PLAYLIST_ID}/check", headers=HX
+            )
 
-        # HTMX never swaps on a 4xx, so a 409 here would leave the
-        # screen exactly as it was — indistinguishable from a dead
-        # button. The answer is the pane, in-band, showing the run that
-        # is already going.
-        assert second.status_code == 200
-        assert 'id="imports-body"' in second.text
-        assert "Looking for new songs" in second.text, (
-            "the second click says nothing about the run already going"
-        )
+            # HTMX never swaps on a 4xx, so a 409 here would leave the
+            # screen exactly as it was — indistinguishable from a dead
+            # button. The answer is the pane, in-band, showing the run that
+            # is already going.
+            assert second.status_code == 200
+            assert 'id="imports-body"' in second.text
+            assert "Looking for new songs" in second.text, (
+                "the second click says nothing about the run already going"
+            )
 
-        # And it must still poll. Swapping in a fragment without
-        # hx-get/hx-trigger would detach the live poller from the
-        # document, and the browser would never learn the job finished —
-        # the exact inert-button failure this exists to remove.
-        assert "hx-get" in second.text
-        assert "hx-trigger" in second.text
-
-        app.state.jobs.cancel(f"check:{PLAYLIST_ID}")
+            # And it must still poll. Swapping in a fragment without
+            # hx-get/hx-trigger would detach the live poller from the
+            # document, and the browser would never learn the job finished —
+            # the exact inert-button failure this exists to remove.
+            assert "hx-get" in second.text
+            assert "hx-trigger" in second.text
+    finally:
+        # Let the run finish instead of cancelling it. The thread is
+        # what has to be released, and only the event it is waiting on
+        # can do that; the task would be collected with the thread
+        # still inside the check.
+        holding.set()
+        job = app.state.jobs.get(f"check:{PLAYLIST_ID}")
+        if job is not None and job.task is not None:
+            await job.task
