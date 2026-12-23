@@ -7,6 +7,7 @@ import pytest
 from pypl2mp3.services import check_new_songs as mod
 from pypl2mp3.services.check_new_songs import NewSongsReport, check_new_songs
 
+from tests.awaiting import finished
 from tests.doubles import FakeProgress
 
 PLAYLIST_ID = "PLP6XxNg42qDGMg1cR2PPPzwdoAOD1MQ97"
@@ -152,6 +153,10 @@ async def test_the_route_starts_a_job_and_exposes_its_status(
 
         assert (await client.get("/jobs/nope")).status_code == 404
 
+        # The check this started runs in a thread, and that thread
+        # belongs to this test: it does not end leaving one at work.
+        await finished(app, job_id)
+
 
 async def test_the_route_carries_progress_events_through_to_the_job_status(
     tmp_path, monkeypatch
@@ -252,9 +257,7 @@ async def test_a_second_check_on_the_same_playlist_is_refused(
         # can do that; the task would be collected with the thread
         # still inside the check.
         holding.set()
-        job = app.state.jobs.get(f"check:{PLAYLIST_ID}")
-        if job is not None and job.task is not None:
-            await job.task
+        await finished(app, f"check:{PLAYLIST_ID}")
 
 
 class _NamedVideo:

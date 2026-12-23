@@ -10,6 +10,8 @@ import pytest
 from pypl2mp3.services import check_new_songs as mod
 from pypl2mp3.web.app import create_app
 
+from tests.awaiting import finished
+
 PLAYLIST_ID = "PLP6XxNg42qDGMg1cR2PPPzwdoAOD1MQ97"
 REMOTE_IDS = ["AAAAAAAAAAA", "BBBBBBBBBBB"]
 HX = {"HX-Request": "true"}
@@ -62,9 +64,14 @@ async def test_the_json_api_is_unchanged_without_the_htmx_header(
 
     monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
     _make_local(tmp_path, [])
+    app = create_app(tmp_path)
 
-    async with _client(create_app(tmp_path)) as client:
+    async with _client(app) as client:
         response = await client.post(f"/playlists/{PLAYLIST_ID}/check")
+
+        # The check this started runs in a thread, and that thread
+        # belongs to this test: it does not end leaving one at work.
+        await finished(app, f"check:{PLAYLIST_ID}")
 
     assert response.headers["content-type"].startswith("application/json")
     assert response.json()["job_id"] == f"check:{PLAYLIST_ID}"
@@ -75,11 +82,13 @@ async def test_the_button_gets_a_fragment_that_polls_itself(
 ):
     monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
     _make_local(tmp_path, [])
+    app = create_app(tmp_path)
 
-    async with _client(create_app(tmp_path)) as client:
+    async with _client(app) as client:
         body = (
             await client.post(f"/playlists/{PLAYLIST_ID}/check", headers=HX)
         ).text
+        await finished(app, f"check:{PLAYLIST_ID}")
 
     assert 'id="imports-body"' in body, body[:200]
     assert f'hx-get="/fragments/imports?playlist={PLAYLIST_ID}"' in body
@@ -100,8 +109,9 @@ async def test_the_started_fragment_and_its_polls_are_one_element(
 
     monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
     _make_local(tmp_path, [])
+    app = create_app(tmp_path)
 
-    async with _client(create_app(tmp_path)) as client:
+    async with _client(app) as client:
         post_fragment = (
             await client.post(f"/playlists/{PLAYLIST_ID}/check", headers=HX)
         ).text
@@ -110,6 +120,7 @@ async def test_the_started_fragment_and_its_polls_are_one_element(
                 f"/fragments/imports?playlist={PLAYLIST_ID}", headers=HX
             )
         ).text
+        await finished(app, f"check:{PLAYLIST_ID}")
 
     post_div = re.search(r'<div id="([^"]+)"', post_fragment)
     get_div = re.search(r'<div id="([^"]+)"', get_fragment)
@@ -227,6 +238,4 @@ async def test_a_second_click_says_so_instead_of_looking_inert(
         # can do that; the task would be collected with the thread
         # still inside the check.
         holding.set()
-        job = app.state.jobs.get(f"check:{PLAYLIST_ID}")
-        if job is not None and job.task is not None:
-            await job.task
+        await finished(app, f"check:{PLAYLIST_ID}")

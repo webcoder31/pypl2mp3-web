@@ -9,6 +9,8 @@ import httpx
 from pypl2mp3.web.app import create_app
 from pypl2mp3.web.jobs import JobState
 
+from tests.awaiting import finished
+
 PLAYLIST_ID = "PL0000000000000000000000000000001"
 PLAYLIST = f"Owner - Alpha [{PLAYLIST_ID}]"
 HX = {"HX-Request": "true"}
@@ -187,11 +189,16 @@ async def test_a_running_entry_offers_no_dismiss_button(tmp_path):
     """Removing it would lose sight of a job that keeps running."""
 
     _make_song(tmp_path, "ARTIST", "Song", "aaaaaaaaaaa")
+    app = create_app(tmp_path)
 
-    async with _client(create_app(tmp_path)) as client:
+    async with _client(app) as client:
         started = await client.post(
             f"/playlists/{PLAYLIST_ID}/check", headers=HX
         )
+
+        # The check this started runs in a thread, and that thread
+        # belongs to this test: it does not end leaving one at work.
+        await finished(app, f"check:{PLAYLIST_ID}")
 
     if "hx-trigger" in started.text:
         assert "data-dismiss-job" not in started.text
