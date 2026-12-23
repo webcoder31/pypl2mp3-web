@@ -137,8 +137,9 @@ def _name_of(youtube_id: str) -> tuple[str, BaseException | None]:
     Empty rather than raising, either. YouTube refuses these often enough
     — bot detection, age restriction, a deleted video — that treating a
     refusal as fatal would make the panel unusable on exactly the
-    playlists that need it most. What is missing is the name; the song
-    can still be imported.
+    playlists that need it most. The list is what the check is for, and
+    the list stands whatever the names do: it comes off the playlist
+    page, which needs no player to read.
 
     The refusal comes back beside the empty name, though. One video
     nobody titled and a playlist YouTube declined to describe at all

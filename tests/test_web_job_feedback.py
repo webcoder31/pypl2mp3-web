@@ -292,8 +292,9 @@ async def test_the_pane_says_so_when_youtube_named_nothing(
     assert "pytubefix" in pane, (
         "the pane says nothing can be named and not what to do about it"
     )
-    assert "the import works from those" in pane, (
-        "a reader told the names failed will not know the import is fine"
+    assert "would stop an import started now" in pane, (
+        "a reader told only that the names failed will go and start an "
+        "import that fails the same way"
     )
 
 
