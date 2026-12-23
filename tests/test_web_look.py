@@ -1382,6 +1382,68 @@ async def test_the_cover_is_a_fixed_square(tmp_path):
     )
 
 
+def _specificity(selector: str) -> tuple[int, int, int]:
+    """Ids, then classes and their kin, then element names.
+
+    Enough for the plain descendant selectors compared here and no
+    more: no `:where()`, no `:not()`, no selector lists.
+    """
+
+    return (
+        len(re.findall(r"#[\w-]+", selector)),
+        len(re.findall(r"[.:\[][\w-]+", selector)),
+        len(re.findall(r"(?:^|[\s>+~])[a-z]+", selector)),
+    )
+
+
+async def test_the_cover_stays_square_once_the_card_turns(tmp_path):
+    """Under 60rem the card stacks, and `aspect-ratio` quietly gives up.
+
+    It fills in a dimension that is missing, and does nothing when none
+    is: the mode sizes the cover with `flex-basis`, the stacked card
+    turns that into a height, and a `max-width` capped the width on its
+    own. 224 wide, 306 tall, the ratio looking on.
+
+    So the narrow rule sizes one axis and leaves the other to the ratio
+    — and it has to win. A media query carries no specificity of its
+    own, and the bare `.workbench-cover` that used to sit here lost
+    outright to the `body.workbench-mode` rule it was written to undo.
+    """
+
+    async with _client(create_app(tmp_path)) as client:
+        css = (await client.get("/static/console.css")).text
+
+    wide = re.search(
+        r"\n(body\.workbench-mode \.workbench-cover) \{[^}]*flex-basis:", css
+    )
+    assert wide, "the mode no longer sizes the cover; this guard is stale"
+
+    narrow = re.search(
+        r"@media \(max-width: 60rem\) \{(.*?)\n\}", css, re.DOTALL
+    )
+    assert narrow, "the stacking breakpoint is gone"
+
+    rule = re.search(
+        r"\n  ([^{\n]*\.workbench-cover) \{([^}]*)\}", narrow.group(1)
+    )
+    assert rule, (
+        f"the stacked card no longer resizes the cover: {narrow.group(1)}"
+    )
+
+    selector, body = rule.group(1).strip(), rule.group(2)
+
+    assert _specificity(selector) >= _specificity(wide.group(1)), (
+        f"{selector} loses to {wide.group(1)}, so the basis the mode set "
+        "outlives the turn and becomes a height"
+    )
+    assert "flex: none" in body, (
+        f"the row layout's basis is still in force: {body}"
+    )
+    assert "width:" in body, f"nothing sizes the stacked cover: {body}"
+    assert "height:" not in body, (
+        f"both axes are given, so the ratio decides neither: {body}"
+    )
+
 
 async def test_the_actions_row_keeps_its_bottom_margin_to_itself(tmp_path):
     """`#inspector p` gives every paragraph half a rem top and bottom,

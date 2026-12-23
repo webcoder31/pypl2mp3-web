@@ -2243,7 +2243,24 @@ body.workbench-mode #workbench-keys {
 
 @media (max-width: 60rem) {
   .workbench { flex-direction: column; }
-  .workbench-cover { flex: none; max-width: 14rem; }
+
+  /* `width`, not `flex-basis`: the column has turned, and a basis here
+     sizes the height instead. Two definite sides is also the one case
+     `aspect-ratio` cannot help with — it fills in a missing dimension
+     and does nothing when neither is missing — so the picture came out
+     224 wide and 306 tall with the ratio looking on.
+
+     One side, then, and the ratio supplies the other. Scoped to
+     `body.workbench-mode` like the declaration it corrects, because a
+     media query carries no specificity of its own and a bare
+     `.workbench-cover` loses the cascade to it.
+
+     `min` of three: the column's own ceiling, the height-bound size the
+     mode set, and the room there actually is. */
+  body.workbench-mode .workbench-cover {
+    flex: none;
+    width: min(14rem, var(--workbench-cover), 100%);
+  }
 
   /* The clamp's floor is 17rem, which is generous at 1600px and a third
      of the window at 820. Below this width the listing is what is
