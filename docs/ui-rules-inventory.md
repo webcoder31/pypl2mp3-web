@@ -15,7 +15,8 @@ distincte.
 
 - Les coins sont arrondis à 2 px au plus ; aucune forme de la page n'est
   une pilule. — `test_nothing_on_the_page_is_a_pill` (L82)
-- Toute taille de texte vient d'une échelle nommée. —
+- Toute taille de texte s'écrit par son nom, jamais par sa valeur, même
+  quand cette valeur tombe juste sur un pas. —
   `test_type_sizes_come_from_a_scale` (L329)
 - Tout espacement vient d'une échelle nommée. —
   `test_spacing_comes_from_a_scale` (L758)

@@ -327,7 +327,19 @@ async def test_the_page_has_designed_surfaces(tmp_path):
 
 
 async def test_type_sizes_come_from_a_scale(tmp_path):
-    """Twelve arbitrary sizes is not a scale; it is noise."""
+    """Twelve arbitrary sizes is not a scale; it is noise.
+
+    Read on the spelling rather than on the number, because a number
+    is not what goes wrong. A size that matches a step today is the
+    same leak with better luck: it stops matching the day the step
+    moves, and nothing says it was ever meant to follow it. Comparing
+    values also leaves every unit but `rem` unseen, which is how an
+    `em` once sat here unnoticed through both.
+
+    `calc(1em * var(...))` stays open. `1em` chooses no size — it
+    names the one being corrected, which is how mono text sits a
+    notch under whatever carries it.
+    """
 
     async with _client(create_app(tmp_path)) as client:
         css = (await client.get("/static/console.css")).text
@@ -335,10 +347,17 @@ async def test_type_sizes_come_from_a_scale(tmp_path):
     steps = set(re.findall(r"(--fs-[a-z]+):", css))
     assert 4 <= len(steps) <= 8, steps
 
-    literal = set(re.findall(r"font-size:\s*([\d.]+rem)", css))
-    scale = set(re.findall(r"--fs-[a-z]+:\s*([\d.]+rem)", css))
-    assert literal <= scale, (
-        f"sizes written outside the scale: {sorted(literal - scale)}"
+    spelled_out = set()
+    for value in re.findall(r"font-size:\s*([^;}]+)", css):
+        # The name goes, the fallback stays: `var(--x, 0.8rem)` spells
+        # a size out as surely as writing it on its own.
+        rest = re.sub(r"var\(\s*--[\w-]+", "", value)
+        rest = re.sub(r"(?<![\d.])1em\b", "", rest)
+        if re.search(r"[\d.]+(?:rem|em|px|pt|ch|ex|vw|vh|%)", rest):
+            spelled_out.add(value.strip())
+
+    assert not spelled_out, (
+        f"sizes spelled out instead of named: {sorted(spelled_out)}"
     )
 
 
