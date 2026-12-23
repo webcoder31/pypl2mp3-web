@@ -2262,6 +2262,50 @@ body.workbench-mode #workbench-keys {
     width: min(14rem, var(--workbench-cover), 100%);
   }
 
+  /* No card at this width. The panel and the transport keep their
+     element and give up everything that drew one — surface, hairline,
+     side padding — and the song sits on the page inside the one
+     gutter `#main` already holds.
+
+     The card earns its keep on a wide screen, where it gathers a song
+     out of a frame that would otherwise be empty around it. A phone
+     has no empty frame to gather it out of, and the room the card
+     spends saying so — half again the page's own inset, afforded
+     because this mode has one song in a cleared frame — is a quarter
+     of the screen.
+
+     The negative margin goes with the border it was reaching over:
+     with no hairline to share, it only lifts the transport a pixel. */
+  body.workbench-mode .workbench,
+  body.workbench-mode #player {
+    background: none;
+    border: none;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  body.workbench-mode #player { margin-top: 0; }
+  /* Padded like the panel at every width, which now means not at all:
+     left behind, the keys would sit inset under content that is not. */
+  body.workbench-mode #workbench-keys { padding-left: 0;
+                                        padding-right: 0; }
+
+  /* Without this the room above is freed to nobody. The card centres
+     its children, and in a turned column `center` is the *horizontal*
+     axis — so every child shrinks to the width of its own content, and
+     413px of panel carried a 298px column of fields with 115 to spare.
+
+     `stretch` is the default being overridden, named back for the one
+     child that has to fill the line. The cover is not that child and
+     goes on centring. */
+  body.workbench-mode .workbench-detail { align-self: stretch; }
+
+  /* Three controls that do not fit on one line of a phone. Left on one
+     line anyway, the row sets a 424px floor under the whole column and
+     takes every block above it over the edge with itself — the title,
+     the cover and the card's own right side went off screen together,
+     and the page scrolled sideways to reach them. */
+  body.workbench-mode #player { flex-wrap: wrap; }
+
   /* The clamp's floor is 17rem, which is generous at 1600px and a third
      of the window at 820. Below this width the listing is what is
      scarce, so the side column gives way — 20vw with a floor low enough

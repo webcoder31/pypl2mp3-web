@@ -1445,6 +1445,118 @@ async def test_the_cover_stays_square_once_the_card_turns(tmp_path):
     )
 
 
+def _rules(block: str) -> list[tuple[str, str]]:
+    """Every `selector { declarations }` in a stretch of CSS, comments out.
+
+    Flat on purpose: nothing nested is expected inside a media block,
+    and a nested rule would be seen as two.
+    """
+
+    plain = re.sub(r"/\*.*?\*/", "", block, flags=re.DOTALL)
+
+    return [
+        (selector.strip(), body)
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", plain)
+    ]
+
+
+async def test_the_narrow_workbench_gives_its_width_to_the_song(tmp_path):
+    """A phone has no empty frame for the card to gather the song out of.
+
+    What the card spends on being a card — a surface, a hairline, and
+    half again the page's own inset down each side — is a quarter of a
+    390px screen carrying one song.
+
+    The padding is the smaller half of it. The card already offered
+    413px and the fields took 298, because `align-items: center` on a
+    flex container turned to `column` shrinks every child to the width
+    of its own content: `center` is the *horizontal* axis once the
+    column turns. Freeing room the panel never used would have gained
+    nothing, so the one child that has to fill the line says `stretch`
+    back.
+
+    And the transport has to be let wrap, or its three controls set a
+    424px floor under the whole column and carry the title, the cover
+    and the card's own right edge off the screen with them.
+
+    The vertical inset stays: it costs no width, and it is what keeps
+    the song clear of the header above and the shortcuts below.
+    """
+
+    async with _client(create_app(tmp_path)) as client:
+        css = (await client.get("/static/console.css")).text
+
+    narrow = re.search(
+        r"@media \(max-width: 60rem\) \{(.*?)\n\}", css, re.DOTALL
+    )
+    assert narrow, "the stacking breakpoint is gone"
+    rules = _rules(narrow.group(1))
+
+    def about(target: str) -> str:
+        """What the breakpoint says about one element, rules merged."""
+
+        return " ".join(
+            body for selector, body in rules
+            if any(part.strip().endswith(target)
+                   for part in selector.split(","))
+        )
+
+    panel, player = about(".workbench"), about("#player")
+    keys, detail = about("#workbench-keys"), about(".workbench-detail")
+
+    for name, said in (("the panel", panel), ("the transport", player)):
+        for shed in ("background: none", "border: none",
+                     "padding-left: 0", "padding-right: 0"):
+            assert shed in said, f"{name} keeps its card: {shed} — {said}"
+
+        kept = re.search(r"(?<![-\w])padding(?:-top|-bottom)?:", said)
+        assert not kept, (
+            f"{name} drops its vertical inset too: {kept.group(0)}"
+        )
+
+    assert "padding-left: 0" in keys and "padding-right: 0" in keys, (
+        f"the shortcuts sit inset under content that is not: {keys}"
+    )
+    assert "align-self: stretch" in detail, (
+        f"the fields keep the width of their own text, so the room the "
+        f"card gave up goes to nobody: {detail}"
+    )
+    assert "flex-wrap: wrap" in player, (
+        f"the transport sets a floor the column cannot meet: {player}"
+    )
+
+    # The same trap as the cover above: each of these undoes a surface
+    # declared outside the media query, and a media query lends it no
+    # weight to do that with. Compared one target at a time — the two
+    # share a selector list but not the rule each of them answers.
+    for target in (".workbench", "#player"):
+        # The strongest of them, not the first: `#player` carries an
+        # ordinary surface as well as the mode's, and clearing only the
+        # weaker one would leave the mode's standing.
+        draws = [
+            match.group(1)
+            for match in re.finditer(
+                r"\n([^{\n]*" + re.escape(target)
+                + r") \{[^}]*background:[^;]*var",
+                css,
+            )
+        ]
+        assert draws, f"nothing draws {target} any more; this guard is stale"
+        drawn = max(draws, key=_specificity)
+
+        for selector, body in rules:
+            if "background: none" not in body:
+                continue
+            for part in selector.split(","):
+                part = part.strip()
+                if not part.endswith(target):
+                    continue
+                assert _specificity(part) >= _specificity(drawn), (
+                    f"{part} loses to {drawn}, so {target} keeps "
+                    "the surface it was told to give up"
+                )
+
+
 async def test_the_actions_row_keeps_its_bottom_margin_to_itself(tmp_path):
     """`#inspector p` gives every paragraph half a rem top and bottom,
     and the actions row is the form's last child — so its bottom margin
