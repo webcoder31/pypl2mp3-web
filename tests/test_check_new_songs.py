@@ -9,6 +9,7 @@ from pypl2mp3.services.check_new_songs import NewSongsReport, check_new_songs
 
 from tests.awaiting import finished
 from tests.doubles import FakeProgress
+from tests.refusals import raised_by_pytubefix
 
 PLAYLIST_ID = "PLP6XxNg42qDGMg1cR2PPPzwdoAOD1MQ97"
 REMOTE_IDS = ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC"]
@@ -346,14 +347,6 @@ def test_naming_reports_how_far_along_it_is(tmp_path, monkeypatch):
     assert percents == sorted(percents), percents
 
 
-class VideoPrivate(Exception):
-    """Named for what pytubefix raises: the classifier reads the name.
-
-    One of the dozen the library has for a video that is simply not
-    available — nothing to do with the client doing the asking.
-    """
-
-
 def test_a_refusal_is_counted_apart_from_a_video_nobody_titled(
     tmp_path, monkeypatch
 ):
@@ -367,10 +360,13 @@ def test_a_refusal_is_counted_apart_from_a_video_nobody_titled(
     monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
 
     def refuse(url, *args, **kwargs):
-        # A refusal as it actually arrives here: YouTube answers without
-        # a videoDetails block, and reading `author` lets the KeyError
-        # out raw rather than as BotDetection.
-        raise KeyError("videoDetails")
+        # The refusal pytubefix really hands this path, chaining and
+        # all: BotDetection over the KeyError it was raised to explain.
+        # Read to the bottom of that chain, every reason YouTube can
+        # give reads as this one.
+        raise raised_by_pytubefix(
+            "LOGIN_REQUIRED", "Sign in to confirm you\u2019re not a bot"
+        )
 
     monkeypatch.setattr(mod, "YouTube", refuse)
     _make_local(tmp_path, [])
@@ -380,10 +376,7 @@ def test_a_refusal_is_counted_apart_from_a_video_nobody_titled(
     )
 
     assert report.unnamed == len(REMOTE_IDS), report
-    assert report.refused == len(REMOTE_IDS), (
-        "a refusal read through `author` must still count as one — that "
-        "is the only shape it takes on this path"
-    )
+    assert report.refused == len(REMOTE_IDS), report
 
 
 def test_a_video_that_is_off_limits_is_not_the_client_s_fault(
@@ -395,7 +388,9 @@ def test_a_video_that_is_off_limits_is_not_the_client_s_fault(
     monkeypatch.setattr(mod, "Playlist", _FakePlaylist)
 
     def unavailable(url, *args, **kwargs):
-        raise VideoPrivate("this video is private")
+        # Chained exactly as the refusal above is, and the only thing
+        # telling them apart is the name pytubefix put on it.
+        raise raised_by_pytubefix("ERROR", "This video is private")
 
     monkeypatch.setattr(mod, "YouTube", unavailable)
     _make_local(tmp_path, [])

@@ -8,6 +8,7 @@ from pypl2mp3.services import import_playlist as mod
 from pypl2mp3.services.import_playlist import ImportReport, import_playlist
 
 from tests.doubles import FakeProgress
+from tests.refusals import raised_by_pytubefix
 
 PLAYLIST_ID = "PLP6XxNg42qDGMg1cR2PPPzwdoAOD1MQ97"
 REMOTE_IDS = ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC"]
@@ -452,17 +453,13 @@ async def test_a_failing_song_reports_its_failure_as_it_happens(
 
 
 def test_a_refusal_is_a_refusal_whatever_name_it_arrives_under():
-    """The bug this closes, in one assertion.
+    """A refusal reaches us under either of two shapes.
 
-    YouTube answers a refused request with a payload that has no
-    `videoDetails`. pytubefix reads that key in twelve places and guards
-    it in one — `title`, where the KeyError becomes BotDetection. Every
-    other property lets it out raw.
-
-    So the same cause arrived under two names, and which one you got
-    depended on the order the properties happened to be read in. The
-    retry was decided by that accident: a refusal seen through `author`
-    was filed as permanent and never tried again.
+    `title` raises the name pytubefix worked out. The properties that
+    index the missing block without translating it — `length`,
+    `keywords`, `channel_id` — raise the KeyError as it is. Both are a
+    refusal, and filing either as permanent loses a song that a second
+    attempt would have got.
     """
 
     from pypl2mp3.services.import_playlist import (
@@ -471,13 +468,77 @@ def test_a_refusal_is_a_refusal_whatever_name_it_arrives_under():
     )
 
     seen_through_title = type("BotDetection", (Exception,), {})()
-    seen_through_author = KeyError("videoDetails")
+    seen_through_length = KeyError("videoDetails")
 
-    for error in (seen_through_title, seen_through_author):
+    for error in (seen_through_title, seen_through_length):
         assert failure_reason(error) == "refused by YouTube", error
         assert is_bot_detection(error), (
             f"{error!r} is filed as permanent, so it is never retried"
         )
+
+
+@pytest.mark.parametrize(
+    "status,reason,expected,retried",
+    [
+        (
+            "LOGIN_REQUIRED",
+            "Sign in to confirm you\u2019re not a bot",
+            "refused by YouTube",
+            True,
+        ),
+        (
+            "LOGIN_REQUIRED",
+            "Sign in to confirm your age",
+            "age restricted",
+            False,
+        ),
+        ("LOGIN_REQUIRED", "Please sign in", "login required", False),
+        (
+            "UNPLAYABLE",
+            "Join this channel to get access to members-only content "
+            "and other exclusive perks.",
+            "members only",
+            False,
+        ),
+        ("ERROR", "This video is unavailable", "unavailable", False),
+    ],
+)
+def test_the_name_pytubefix_found_outlives_the_key_error_under_it(
+    status, reason, expected, retried
+):
+    """One missing block, five different answers — only one a refusal.
+
+    pytubefix raises every one of these from inside the `except
+    KeyError` that caught the missing `videoDetails`, so each arrives
+    carrying that KeyError as its __context__. Read a chain to the
+    bottom and all five come back as the same KeyError, which is to say
+    as a refusal: a members-only video retried on every pass, and the
+    row saying "KeyError" to anyone who hovers it.
+
+    The name is raised to explain the KeyError, so it sits above it.
+    """
+
+    from pypl2mp3.services._youtube_refusals import cause_to_report
+    from pypl2mp3.services.import_playlist import (
+        failure_reason,
+        is_bot_detection,
+    )
+
+    error = raised_by_pytubefix(status, reason)
+
+    assert isinstance(error.__context__, KeyError), (
+        f"{type(error).__name__} arrived unchained, so this proves "
+        "nothing about reading one"
+    )
+
+    assert failure_reason(error) == expected, type(error).__name__
+    assert is_bot_detection(error) is retried, (
+        f"{type(error).__name__} is "
+        f"{'not ' if retried else ''}retried, and should be the opposite"
+    )
+    assert cause_to_report(error) is error, (
+        "the row would name the KeyError instead of the reason"
+    )
 
 
 def test_a_key_error_from_anywhere_else_is_not_a_refusal():

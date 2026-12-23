@@ -26,9 +26,9 @@ from pypl2mp3.libs.utils import get_song_id_from_filename, get_song_id_from_url
 from pypl2mp3.ports.progress import ProgressPort
 from pypl2mp3.services.playlist_order import write_order
 from pypl2mp3.services._youtube_refusals import (
+    cause_to_report,
     failure_reason,
     is_bot_detection,
-    root_cause,
 )
 from pypl2mp3.services._song_callbacks import create_from_youtube_callbacks
 
@@ -195,7 +195,12 @@ async def import_playlist(
             except Exception as exc:
                 # One song failing must not end the run: a dropped
                 # connection on song 3 of 34 used to lose the other 31.
-                cause = root_cause(exc)
+
+                # The one pytubefix named, where it named one. The
+                # bottom of the chain is the KeyError that name was
+                # raised to explain, and "KeyError: 'videoDetails'" is
+                # not what anybody hovers a failed row to read.
+                cause = cause_to_report(exc)
                 reason = failure_reason(exc)
                 issue = f"{type(cause).__name__}: {cause}"
                 # Reported as it happens, not only in the final report:

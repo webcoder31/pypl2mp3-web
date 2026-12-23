@@ -11,6 +11,7 @@ from pypl2mp3.services import check_new_songs as mod
 from pypl2mp3.web.app import create_app
 
 from tests.awaiting import finished
+from tests.refusals import raised_by_pytubefix
 
 PLAYLIST_ID = "PLP6XxNg42qDGMg1cR2PPPzwdoAOD1MQ97"
 REMOTE_IDS = ["AAAAAAAAAAA", "BBBBBBBBBBB"]
@@ -247,10 +248,6 @@ class _NamedVideo:
         self.title = "Title"
 
 
-class VideoPrivate(Exception):
-    """Named for what pytubefix raises: the classifier reads the name."""
-
-
 async def _pane_after_a_check(tmp_path, monkeypatch, youtube):
     """Run one check to the end and hand back the pane it leaves."""
 
@@ -282,9 +279,12 @@ async def test_the_pane_says_so_when_youtube_named_nothing(
     """
 
     def refuse(url, *args, **kwargs):
-        # A refusal as it arrives on this path: no videoDetails block in
-        # the answer, and reading `author` lets the KeyError out raw.
-        raise KeyError("videoDetails")
+        # The shape pytubefix really raises: the name over the KeyError
+        # it explains. Every other reason YouTube gives is chained the
+        # same way, and the pane must not advise on those.
+        raise raised_by_pytubefix(
+            "LOGIN_REQUIRED", "Sign in to confirm you\u2019re not a bot"
+        )
 
     pane = await _pane_after_a_check(tmp_path, monkeypatch, refuse)
 
@@ -304,7 +304,7 @@ async def test_a_playlist_of_untitled_videos_blames_no_library(
     update something would be sending them after the wrong thing."""
 
     def unavailable(url, *args, **kwargs):
-        raise VideoPrivate("this video is private")
+        raise raised_by_pytubefix("ERROR", "This video is private")
 
     pane = await _pane_after_a_check(tmp_path, monkeypatch, unavailable)
 
